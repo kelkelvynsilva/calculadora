@@ -1,0 +1,124 @@
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Adicionar faixas de preço iniciais
+        addPriceRange(10, 100, 1.99);
+        addPriceRange(101, 499, 1.94);
+        addPriceRange(500, 999, 1.90);
+        addPriceRange(1000, "acima", 1.85, true);
+        
+        // Evento para alternar entre os tipos de fornecedor
+        document.getElementById('tab-ranges').addEventListener('click', function() {
+            setActiveTab('ranges');
+            document.getElementById('price-table-container').classList.remove('hidden'); // Exibir tabela de faixas quando "Faixa de Preço" é selecionada
+        });
+        
+        document.getElementById('tab-fixed').addEventListener('click', function() {
+            setActiveTab('fixed');
+            document.getElementById('price-table-container').classList.add('hidden'); // Esconder tabela de faixas quando "Preço Fixo" é selecionado
+        });
+        
+        // Função para calcular o preço e atualizar a tabela de faixas
+        function calculatePrice() {
+            // Definir variáveis de custo total
+            let unitPrice = 0;
+            let totalMaterialCost = 0;
+            let totalFreightCost = 0;
+            let totalCustomizationCost = parseFloat(document.getElementById('customization-cost').value) || 0;
+            let totalSafetyMargin = 0;
+            let totalFixedCosts = 0;
+            
+            // Obter os valores dos parâmetros e custos fixos
+            let quantity = parseInt(document.getElementById('quantity').value) || 0;
+            let includeShipping = document.getElementById('include-shipping').checked;
+            let profitMargin = parseFloat(document.getElementById('profit-margin').value) || 30;
+            
+            // Obter os materiais e calcular o custo total
+            document.querySelectorAll('.material-row').forEach(row => {
+                const materialCost = parseFloat(row.querySelector('.material-cost').value) || 0;
+                const materialYield = parseFloat(row.querySelector('.material-yield').value) || 0;
+                const materialUnitCost = materialCost / (materialYield || 1);
+                
+                totalMaterialCost += materialUnitCost;
+            });
+            
+            // Calcular o custo de frete
+            if (includeShipping) {
+                totalFreightCost = (quantity > 0) ? (parseFloat(document.getElementById('frete-fornecedor').value) || 0) / quantity : 0;
+            }
+            
+            // Calcular a margem de segurança
+            if (document.getElementById('include-safety-margin').checked) {
+                const marginType = document.getElementById('safety-margin-type').value;
+                const marginValue = marginType === 'fixed' ? parseFloat(document.getElementById('safety-margin-fixed-value').value) || 0 : (parseFloat(document.getElementById('safety-margin-percentage-value').value) || 0);
+                
+                totalSafetyMargin = marginType === 'fixed' ? marginValue : (totalMaterialCost + totalFreightCost + totalCustomizationCost) * (marginValue / 100);
+            }
+            
+            // Calcular os custos fixos
+            if (document.getElementById('include-fixed-costs').checked) {
+                const totalFixedCostsValue = parseFloat(document.getElementById('water-cost').value) || 0 + parseFloat(document.getElementById('electricity-cost').value) || 0;
+                const dailyFixedCosts = totalFixedCostsValue / (parseInt(document.getElementById('fixed-costs-days').value) || 30);
+                
+                totalFixedCosts = (document.getElementById('fixed-costs-allocation').value === 'per-product') ? (dailyFixedCosts / quantity) : dailyFixedCosts;
+            }
+            
+            // Calcular o custo total por unidade
+            const totalUnitCost = unitPrice + totalFreightCost + totalMaterialCost + totalCustomizationCost + totalSafetyMargin + totalFixedCosts;
+            
+            // Calcular o preço final com margem de lucro
+            const finalPrice = totalUnitCost * (1 + (profitMargin / 100));
+            
+            // Atualizar os resultados e a tabela de faixas
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Preço Unitário Base:</span>
+                    <span class="font-medium">R$ ${unitPrice.toFixed(2)}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Frete por unidade:</span>
+                    <span class="font-medium">R$ ${totalFreightCost.toFixed(2)}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Custo de Materiais por Unidade:</span>
+                    <span class="font-medium">R$ ${totalMaterialCost.toFixed(2)}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Margem de Segurança:</span>
+                    <span class="font-medium">R$ ${totalSafetyMargin.toFixed(2)}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">Custos Fixos por Unidade:</span>
+                    <span class="font-medium">R$ ${totalFixedCosts.toFixed(2)}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-semibold text-blue-800">Preço de Venda:</span>
+                    <span class="font-bold text-blue-800">R$ ${finalPrice.toFixed(2)}</span>
+                </div>
+            `;
+            
+            // Atualizar a tabela de faixas de preço com os valores corretos
+            const priceTableBody = document.getElementById('price-table-body');
+            priceTableBody.innerHTML = ''; // Limpar a tabela
+            
+            // Exibir todas as faixas com o preço calculado
+            const priceRanges = document.querySelectorAll('.price-range-row');
+            priceRanges.forEach(range => {
+                const minQty = parseInt(range.querySelector('.min-qty').value);
+                const maxQty = range.querySelector('.max-qty') ? parseInt(range.querySelector('.max-qty').value) : Infinity;
+                const unitPrice = parseFloat(range.querySelector('.unit-price').value);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="border border-gray-300">${minQty} a ${maxQty === Infinity ? '∞' : maxQty}</td>
+                    <td class="border border-gray-300">R$ ${unitPrice.toFixed(2)}</td>
+                    <td class="border border-gray-300">R$ ${finalPrice.toFixed(2)}</td>
+                `;
+                priceTableBody.appendChild(row);
+            });
+        }
+        
+        // Evento para o botão de cálculo
+        document.getElementById('calculate').addEventListener('click', calculatePrice);
+    });
+</script>
